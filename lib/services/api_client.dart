@@ -54,7 +54,7 @@ class ApiClient {
       }),
     );
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data = _decodeJson(response);
     if (response.statusCode >= 400 || data['token'] == null) {
       throw ApiException(
         data['message']?.toString() ?? 'Correo o contraseña incorrectos.',
@@ -133,11 +133,32 @@ class ApiClient {
     return _handleJson(response);
   }
 
+  Map<String, dynamic> _decodeJson(http.Response response) {
+    final raw = response.body.trim();
+    if (raw.isEmpty) {
+      throw ApiException(
+        'El servidor respondió vacío (HTTP ${response.statusCode}) en ${response.request?.url}. Verifica que API_BASE_URL use https:// y no http://.',
+        response.statusCode,
+      );
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+      throw ApiException('Respuesta inesperada (HTTP ${response.statusCode}).', response.statusCode);
+    } on FormatException {
+      final preview = raw.length > 120 ? raw.substring(0, 120) : raw;
+      throw ApiException(
+        'Respuesta inválida (HTTP ${response.statusCode}): $preview',
+        response.statusCode,
+      );
+    }
+  }
+
   Map<String, dynamic> _handleJson(http.Response response) {
-    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final decoded = _decodeJson(response);
     if (response.statusCode >= 400) {
       throw ApiException(
-        decoded['error']?.toString() ?? 'Error en la solicitud.',
+        decoded['error']?.toString() ?? 'Error en la solicitud (HTTP ${response.statusCode}).',
         response.statusCode,
       );
     }
