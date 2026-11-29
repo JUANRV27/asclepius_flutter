@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/api_client.dart';
+import '../widgets/mascot_card.dart';
 
 class DashboardTab extends StatelessWidget {
   final Map<String, dynamic> session;
@@ -457,10 +458,27 @@ class DashboardTab extends StatelessWidget {
     final alerts = (logsData['alerts'] as List?) ?? [];
     final user = (session['user'] as Map<String, dynamic>?) ?? {};
     final initialWeightKg = (user['initialWeightKg'] as num?)?.toDouble();
+    final mascot = (logsData['mascot'] as Map<String, dynamic>?) ?? {};
+    final exerciseStats = (logsData['exerciseStats'] as Map<String, dynamic>?) ?? {};
+    final exerciseUnlocked = session['exerciseUnlocked'] == true;
+    final exerciseCompleted = exerciseStats['completedToday'] == true;
+    final bmi = (logsData['bmi'] as Map<String, dynamic>?) ?? {};
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (mascot.isNotEmpty) ...[
+          MascotCard(
+            mood: mascot['mood']?.toString() ?? 'encouraging',
+            title: mascot['title']?.toString() ?? 'Ascle-Pet',
+            message: mascot['message']?.toString() ?? '',
+            proteinDone: proteinActual >= proteinTarget,
+            waterDone: waterActual >= waterTarget,
+            exerciseUnlocked: exerciseUnlocked,
+            exerciseDone: exerciseCompleted,
+          ),
+          const SizedBox(height: 12),
+        ],
         Card(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           child: Padding(
@@ -574,6 +592,8 @@ class DashboardTab extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        _BmiTrendCard(bmi: bmi, onRefresh: onRefresh),
         const SizedBox(height: 16),
         _WeightTrendCard(
           initialWeightKg: initialWeightKg,
@@ -769,16 +789,8 @@ class _WeightTrendCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: points
-                  .map(
-                    (p) => Text(
-                      '${p.label} (${p.weight})',
-                      style: const TextStyle(fontSize: 10, color: Colors.black54),
-                    ),
-                  )
-                  .toList(),
+            _ChartAxisLabels(
+              labels: points.map((p) => '${p.label} (${p.weight})').toList(),
             ),
           ],
         ),
@@ -841,4 +853,236 @@ class _WeightChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WeightChartPainter oldDelegate) =>
       oldDelegate.weights != weights;
+}
+
+class _BmiTrendCard extends StatefulWidget {
+  final Map<String, dynamic> bmi;
+  final Future<void> Function() onRefresh;
+
+  const _BmiTrendCard({required this.bmi, required this.onRefresh});
+
+  @override
+  State<_BmiTrendCard> createState() => _BmiTrendCardState();
+}
+
+class _BmiTrendCardState extends State<_BmiTrendCard> {
+  final _heightCtrl = TextEditingController();
+  bool _saving = false;
+
+  Future<void> _saveHeight() async {
+    final val = int.tryParse(_heightCtrl.text.trim());
+    if (val == null || val < 100 || val > 250 || _saving) return;
+    setState(() => _saving = true);
+    try {
+      await ApiClient().updateProfile({'heightCm': val});
+      await widget.onRefresh();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final heightCm = widget.bmi['heightCm'];
+    if (heightCm == null) {
+      return Card(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'ÍNDICE DE MASA CORPORAL (IMC)',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black54),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Ingresa tu altura en cm para calcular tu IMC y ver su evolución histórica.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _heightCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Altura (cm) ej. 165',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _saving ? null : _saveHeight,
+                    child: Text(_saving ? '…' : 'Calcular'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final currentBmi = widget.bmi['currentBmi'];
+    final initialBmi = widget.bmi['initialBmi'];
+    final category = widget.bmi['category'] as Map<String, dynamic>?;
+    final history = (widget.bmi['history'] as List?) ?? [];
+    final bmiPoints = history.whereType<Map<String, dynamic>>().toList();
+    final bmiValues = bmiPoints.map((e) => (e['bmi'] as num).toDouble()).toList();
+    final bmiAxisLabels = bmiPoints.map((e) {
+      final dateKey = (e['dateKey'] ?? '').toString();
+      final shortDate = dateKey.length >= 5 ? dateKey.substring(5) : dateKey;
+      return '$shortDate (${e['bmi']})';
+    }).toList();
+    final (badgeBg, badgeFg) = _bmiToneColors(category?['tone']?.toString());
+
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Flexible(
+                  child: Text(
+                    'ÍNDICE DE MASA CORPORAL (IMC)',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black54),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Altura: $heightCm cm',
+                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        '${currentBmi ?? '—'}',
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                      ),
+                      if (category != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            category['label']?.toString() ?? '',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: badgeFg,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (initialBmi != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    'Inicial: $initialBmi',
+                    style: const TextStyle(fontSize: 11, color: Colors.black54),
+                  ),
+                ],
+              ],
+            ),
+            if (bmiValues.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 84,
+                width: double.infinity,
+                child: CustomPaint(painter: _WeightChartPainter(bmiValues)),
+              ),
+              const SizedBox(height: 6),
+              _ChartAxisLabels(labels: bmiAxisLabels),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+(Color, Color) _bmiToneColors(String? tone) {
+  switch (tone) {
+    case 'ok':
+      return (const Color(0xFFE7F5EE), const Color(0xFF146C5A));
+    case 'warn':
+      return (const Color(0xFFFFF3DF), const Color(0xFF9B531B));
+    case 'alert':
+      return (const Color(0xFFFFF0ED), const Color(0xFFA84638));
+    default:
+      return (const Color(0xFFE7F2F7), const Color(0xFF27677F));
+  }
+}
+
+class _ChartAxisLabels extends StatelessWidget {
+  final List<String> labels;
+
+  const _ChartAxisLabels({required this.labels});
+
+  @override
+  Widget build(BuildContext context) {
+    if (labels.isEmpty) return const SizedBox.shrink();
+
+    final List<String> visible;
+    if (labels.length <= 4) {
+      visible = labels;
+    } else {
+      final last = labels.length - 1;
+      final indices = <int>{
+        0,
+        (last / 3).round(),
+        ((2 * last) / 3).round(),
+        last,
+      }.toList()
+        ..sort();
+      visible = indices.map((i) => labels[i]).toList();
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (int i = 0; i < visible.length; i++)
+          Flexible(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: i == 0 ? 0 : 4,
+                right: i == visible.length - 1 ? 0 : 4,
+              ),
+              child: Text(
+                visible[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: i == 0
+                    ? TextAlign.left
+                    : (i == visible.length - 1 ? TextAlign.right : TextAlign.center),
+                style: const TextStyle(fontSize: 10, color: Colors.black54),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }

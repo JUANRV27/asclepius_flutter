@@ -20,6 +20,7 @@ class ProfileTab extends StatefulWidget {
 class _ProfileTabState extends State<ProfileTab> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _weightCtrl;
+  late final TextEditingController _heightCtrl;
   bool _saving = false;
 
   @override
@@ -30,6 +31,9 @@ class _ProfileTabState extends State<ProfileTab> {
     _weightCtrl = TextEditingController(
       text: user['initialWeightKg'] != null ? user['initialWeightKg'].toString() : '',
     );
+    _heightCtrl = TextEditingController(
+      text: user['heightCm'] != null ? user['heightCm'].toString() : '',
+    );
   }
 
   Future<void> _save() async {
@@ -39,6 +43,8 @@ class _ProfileTabState extends State<ProfileTab> {
         'fullName': _nameCtrl.text.trim(),
         if (_weightCtrl.text.trim().isNotEmpty)
           'initialWeightKg': double.tryParse(_weightCtrl.text.trim()),
+        if (_heightCtrl.text.trim().isNotEmpty)
+          'heightCm': int.tryParse(_heightCtrl.text.trim()),
       });
       await widget.onRefresh();
       if (mounted) {
@@ -91,6 +97,15 @@ class _ProfileTabState extends State<ProfileTab> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
                     labelText: 'Peso inicial (kg)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _heightCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Altura (cm)',
                     border: OutlineInputBorder(),
                   ),
                 ),

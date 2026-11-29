@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import 'assistant_tab.dart';
 import 'dashboard_tab.dart';
+import 'exercise_tab.dart';
 import 'logbook_tab.dart';
 import 'profile_tab.dart';
 
@@ -60,9 +61,14 @@ class _HomeShellState extends State<HomeShell> {
         session: _session ?? {},
         logsData: _logsData ?? {},
         onRefresh: _refresh,
-        onOpenAssistant: () => setState(() => _tabIndex = 2),
+        onOpenAssistant: () => setState(() => _tabIndex = 3),
       ),
       LogbookTab(
+        logsData: _logsData ?? {},
+        onRefresh: _refresh,
+      ),
+      ExerciseTab(
+        session: _session ?? {},
         logsData: _logsData ?? {},
         onRefresh: _refresh,
       ),
@@ -113,6 +119,7 @@ class _HomeShellState extends State<HomeShell> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Inicio'),
           NavigationDestination(icon: Icon(Icons.book_outlined), label: 'Bitácora'),
+          NavigationDestination(icon: Icon(Icons.directions_walk_outlined), label: 'Ejercicio'),
           NavigationDestination(icon: Icon(Icons.smart_toy_outlined), label: 'Asistente'),
           NavigationDestination(icon: Icon(Icons.person_outline), label: 'Perfil'),
         ],
